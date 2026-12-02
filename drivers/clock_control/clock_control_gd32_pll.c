@@ -111,6 +111,49 @@ BUILD_ASSERT(DT_PROP(GD32_RCU_NODE, clock_frequency) / DT_PROP(GD32_RCU_NODE, ap
 		     MHZ(100),
 	     "APB2 clock exceeds 100 MHz");
 
+#if defined(GD32_CKSYS_IS_PLL) && DT_NODE_HAS_PROP(GD32_PLL_NODE, pllsai_n)
+#define GD32_PLLSAI_ENABLED 1
+BUILD_ASSERT(DT_NODE_HAS_PROP(GD32_PLL_NODE, pllsai_p), "pllsai-n needs pllsai-p");
+BUILD_ASSERT(IN_RANGE(DT_PROP(GD32_PLL_NODE, pllsai_n), 50, 500), "pllsai-n must be within 50-500");
+BUILD_ASSERT(IN_RANGE((uint64_t)GD32_PLL_IN_FREQ * DT_PROP(GD32_PLL_NODE, pllsai_n) /
+			      DT_PROP(GD32_PLL_NODE, pll_psc),
+		      MHZ(100), MHZ(500)),
+	     "PLLSAI VCO output must be within 100-500 MHz");
+#endif
+
+#if DT_NODE_HAS_PROP(GD32_PLL_NODE, ck48m_source)
+#if DT_ENUM_HAS_VALUE(GD32_PLL_NODE, ck48m_source, pllsaip)
+BUILD_ASSERT(IS_ENABLED(GD32_PLLSAI_ENABLED), "ck48m-source = \"pllsaip\" needs pllsai-n / -p");
+#endif
+#endif
+
+static void gd32_ck48m_init(void)
+{
+#if defined(GD32_PLLSAI_ENABLED)
+	/* N and P only: Q and R keep their reset values (SAI, TLI) */
+	RCU_PLLSAI = (RCU_PLLSAI & ~(RCU_PLLSAI_PLLSAIN | RCU_PLLSAI_PLLSAIP)) |
+		     ((uint32_t)DT_PROP(GD32_PLL_NODE, pllsai_n) << 6U) |
+		     ((uint32_t)(DT_PROP(GD32_PLL_NODE, pllsai_p) / 2U - 1U) << 16U);
+	RCU_CTL |= RCU_CTL_PLLSAIEN;
+	while ((RCU_CTL & RCU_CTL_PLLSAISTB) == 0U) {
+	}
+#endif
+
+#if DT_NODE_HAS_PROP(GD32_PLL_NODE, ck48m_source)
+#if DT_ENUM_HAS_VALUE(GD32_PLL_NODE, ck48m_source, irc48m)
+	RCU_ADDCTL |= RCU_ADDCTL_IRC48MEN;
+	while ((RCU_ADDCTL & RCU_ADDCTL_IRC48MSTB) == 0U) {
+	}
+	rcu_ck48m_clock_config(RCU_CK48MSRC_IRC48M);
+#else
+	rcu_pll48m_clock_config(DT_ENUM_HAS_VALUE(GD32_PLL_NODE, ck48m_source, pllsaip)
+					? RCU_PLL48MSRC_PLLSAIP
+					: RCU_PLL48MSRC_PLLQ);
+	rcu_ck48m_clock_config(RCU_CK48MSRC_PLL48M);
+#endif
+#endif
+}
+
 struct gd32_pll_config {
 #if defined(GD32_CKSYS_IS_PLL)
 	uint32_t pll_psc;
@@ -240,6 +283,8 @@ static int gd32_pll_init(const struct device *dev)
 	while ((PMU_CS & PMU_CS_HDSRF) == 0U) {
 	}
 #endif
+
+	gd32_ck48m_init();
 
 	rcu_system_clock_source_config(GD32_CKSYS_SRC);
 	while (GD32_CKSYS_SCSS != (RCU_CFG0 & RCU_CFG0_SCSS)) {

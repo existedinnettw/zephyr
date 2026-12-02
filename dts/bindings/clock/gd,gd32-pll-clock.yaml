@@ -73,3 +73,30 @@ properties:
     description: |
         PLLQ output frequency division factor.
         Valid range: 2 - 15
+
+  pllsai-n:
+    type: int
+    description: |
+        PLLSAI VCO multiplication factor (50 - 500). The PLLSAI shares the
+        main PLL's input clock and prescaler (pll-psc). Left out, the PLLSAI
+        stays off.
+
+  pllsai-p:
+    type: int
+    description: PLLSAI P output division factor, the PLL48M source with ck48m-source = "pllsaip".
+    enum:
+      - 2
+      - 4
+      - 6
+      - 8
+
+  ck48m-source:
+    type: string
+    description: |
+        Source of the 48 MHz clock CK48M (USBFS, USBHS embedded PHY, SDIO,
+        TRNG): PLLQ, PLLSAIP or the internal IRC48M. Left out, the reset
+        selection (PLLQ) stays.
+    enum:
+      - "pllq"
+      - "pllsaip"
+      - "irc48m"
