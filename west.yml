@@ -183,7 +183,8 @@ manifest:
       groups:
         - hal
     - name: hal_gigadevice
-      revision: main
+      # pinned (GD32-MCU-IOT main as of 2026-11-25) for reproducible builds
+      revision: fa35bb6cbd9f5fea838ded0a9056caacc19b4517
       url: https://github.com/GD32-MCU-IOT/hal_gigadevice_zephyr.git
       path: modules/hal/gigadevice
       groups:

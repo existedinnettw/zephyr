@@ -1,0 +1,26 @@
+# Copyright (c) 2026 silensol contributors
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  GigaDevice GD32 USBFS: a DesignWare OTG (DWC2) core with an embedded
+  full-speed PHY, driven by the udc_dwc2 driver (USB device stack next).
+
+  The GD32 core does not implement GSNPSID and GHWCFG1-4; the ghwcfg1-4
+  properties stand in for them (ghwcfg3 is required here). The vendor quirk
+  (udc_dwc2_gd32_usbfs.h) enables the bus clock, resets the core and powers
+  the PHY with VBUS sensing off. The 48 MHz USB clock (CK48M) is the board's:
+  PLLQ by default.
+
+compatible: "gd,gd32-usbfs"
+
+include: ["snps,dwc2.yaml", reset-device.yaml, pinctrl-device.yaml]
+
+properties:
+  clocks:
+    required: true
+
+  resets:
+    required: true
+
+  ghwcfg3:
+    required: true

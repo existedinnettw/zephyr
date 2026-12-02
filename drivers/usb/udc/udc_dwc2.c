@@ -1722,6 +1722,7 @@ static int dwc2_core_soft_reset(const struct device *dev)
 
 static int udc_dwc2_init_controller(const struct device *dev)
 {
+	const struct udc_dwc2_config *const config = dev->config;
 	struct udc_dwc2_data *const priv = udc_get_private(dev);
 	struct usb_dwc2_reg *const base = dwc2_get_base(dev);
 	mem_addr_t grxfsiz_reg = (mem_addr_t)&base->grxfsiz;
@@ -1751,10 +1752,22 @@ static int udc_dwc2_init_controller(const struct device *dev)
 	gsnpsid = sys_read32((mem_addr_t)&base->gsnpsid);
 	priv->wa_essregrestored = gsnpsid < USB_DWC2_GSNPSID_REV_5_00A;
 
-	priv->ghwcfg1 = sys_read32((mem_addr_t)&base->ghwcfg1);
-	ghwcfg2 = sys_read32((mem_addr_t)&base->ghwcfg2);
-	ghwcfg3 = sys_read32((mem_addr_t)&base->ghwcfg3);
-	ghwcfg4 = sys_read32((mem_addr_t)&base->ghwcfg4);
+	if (gsnpsid == 0U && config->ghwcfg3 != 0U) {
+		/*
+		 * A core without the identification and hardware configuration
+		 * registers (e.g. GD32 USBFS): they read 0, the devicetree has
+		 * their values.
+		 */
+		priv->ghwcfg1 = config->ghwcfg1;
+		ghwcfg2 = config->ghwcfg2;
+		ghwcfg3 = config->ghwcfg3;
+		ghwcfg4 = config->ghwcfg4;
+	} else {
+		priv->ghwcfg1 = sys_read32((mem_addr_t)&base->ghwcfg1);
+		ghwcfg2 = sys_read32((mem_addr_t)&base->ghwcfg2);
+		ghwcfg3 = sys_read32((mem_addr_t)&base->ghwcfg3);
+		ghwcfg4 = sys_read32((mem_addr_t)&base->ghwcfg4);
+	}
 
 	if (!(ghwcfg4 & USB_DWC2_GHWCFG4_DEDFIFOMODE)) {
 		LOG_ERR("Only dedicated TX FIFO mode is supported");
@@ -3276,6 +3289,7 @@ static const struct udc_api udc_dwc2_api = {
 		.quirks = UDC_DWC2_VENDOR_QUIRK_GET(n),				\
 		.ghwcfg1 = DT_INST_PROP(n, ghwcfg1),				\
 		.ghwcfg2 = DT_INST_PROP(n, ghwcfg2),				\
+		.ghwcfg3 = DT_INST_PROP_OR(n, ghwcfg3, 0),			\
 		.ghwcfg4 = DT_INST_PROP(n, ghwcfg4),				\
 	};									\
 										\

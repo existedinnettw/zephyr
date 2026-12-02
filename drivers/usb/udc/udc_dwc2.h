@@ -142,6 +142,8 @@ struct udc_dwc2_config {
 	void (*irq_disable_func)(const struct device *dev);
 	uint32_t ghwcfg1;
 	uint32_t ghwcfg2;
+	/* 0 unless the core lacks GHWCFG1-4 (then all four come from here) */
+	uint32_t ghwcfg3;
 	uint32_t ghwcfg4;
 };
 
@@ -152,6 +154,9 @@ static inline struct usb_dwc2_reg *dwc2_get_base(const struct device *dev)
 
 #if DT_HAS_COMPAT_STATUS_OKAY(espressif_esp32_usb_otg)
 #include "udc_dwc2_esp32_usb_otg.h"
+#endif
+#if DT_HAS_COMPAT_STATUS_OKAY(gd_gd32_usbfs)
+#include "udc_dwc2_gd32_usbfs.h"
 #endif
 #if DT_HAS_COMPAT_STATUS_OKAY(infineon_usbhs)
 #include "udc_dwc2_infineon_usbhs.h"

@@ -1,0 +1,19 @@
+/*
+ * GD32F527xM (ZMT7, VMT7, RMT7, IMT7, IMK7): 4096 KB main flash (Bank0: 1536 KB
+ * code area + 512 KB data area, Bank1: 2048 KB), contiguous at 0x08000000,
+ * and 1024 KB SRAM (SRAM0/1/2 + ADDSRAM), contiguous at 0x20000000.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <mem.h>
+#include <gd/gd32f527/gd32f527.dtsi>
+
+&flash0 {
+	reg = <0x08000000 DT_SIZE_K(4096)>;
+	ranges = <0x0 0x08000000 DT_SIZE_K(4096)>;
+};
+
+&sram0 {
+	reg = <0x20000000 DT_SIZE_K(1024)>;
+};
