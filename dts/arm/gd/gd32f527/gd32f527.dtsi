@@ -795,6 +795,16 @@
 			status = "disabled";
 		};
 
+		/* clocked from CK48M */
+		trng: trng@50060800 {
+			compatible = "gd,gd32-trng";
+			reg = <0x50060800 0x400>;
+			interrupts = <80 0>;
+			clocks = <&cctl GD32_CLOCK_TRNG>;
+			resets = <&rctl GD32_RESET_TRNG>;
+			status = "disabled";
+		};
+
 		/*
 		 * USBFS: a DesignWare OTG core with an embedded full-speed PHY,
 		 * 4 bidirectional endpoints and 1.25 KB of FIFO. The core does
