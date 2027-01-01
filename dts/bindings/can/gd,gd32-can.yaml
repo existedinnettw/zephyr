@@ -34,3 +34,11 @@ properties:
   sjw-data:
     type: int
     description: Synchronization jump width for data phase in time quanta (CAN-FD)
+
+  tx-delay-comp-offset:
+    type: int
+    description: |
+      Transmitter delay compensation in the data phase (CAN-FD): offset of the
+      secondary sample point from the measured transmitter delay, in CAN clocks.
+      Needed when the transceiver returns a bit later than the data phase sample
+      point. Unset or 0: no compensation.
