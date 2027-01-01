@@ -10,25 +10,40 @@
 #include <soc.h>
 
 /*
- * Clear the whole SRAM so that the ECC check bits are initialized.
+ * The SRAMs have ECC: until a word has been written once, reading it or writing
+ * part of it is an uncorrectable error and raises the NMI.
+ *
+ * Firmware that runs from the flash clears zephyr,sram. MCUboot that loads the
+ * image to RAM clears every SRAM: its own one and the one it loads into. An
+ * image that runs from the SRAM must clear nothing, it would erase itself; its
+ * loader has initialized the memory.
+ *
  * The loop bounds stay in registers because the stack lives in the
  * SRAM that is being cleared.
  */
-void soc_reset_hook(void)
-{
 #if defined(__ICCARM__)
-	register uint32_t r0 = DT_REG_ADDR(DT_CHOSEN(zephyr_sram));
-	register uint32_t r1 =
-		DT_REG_ADDR(DT_CHOSEN(zephyr_sram)) + DT_REG_SIZE(DT_CHOSEN(zephyr_sram));
+#define SRAM_CLEAR_REG(name) register uint32_t name
 #else
-	register uint32_t r0 __asm__("r0") = DT_REG_ADDR(DT_CHOSEN(zephyr_sram));
-	register uint32_t r1 __asm__("r1") =
-		DT_REG_ADDR(DT_CHOSEN(zephyr_sram)) + DT_REG_SIZE(DT_CHOSEN(zephyr_sram));
+#define SRAM_CLEAR_REG(name) register uint32_t name __asm__(#name)
 #endif
 
-	for (; r0 < r1; r0 += 4) {
-		*(volatile uint32_t *)r0 = 0;
-	}
+#define SRAM_CLEAR(node_id)                                                                        \
+	do {                                                                                       \
+		SRAM_CLEAR_REG(r0) = DT_REG_ADDR(node_id);                                         \
+		SRAM_CLEAR_REG(r1) = DT_REG_ADDR(node_id) + DT_REG_SIZE(node_id);                  \
+                                                                                                   \
+		for (; r0 < r1; r0 += 4) {                                                         \
+			*(volatile uint32_t *)r0 = 0;                                              \
+		}                                                                                  \
+	} while (0);
+
+void soc_reset_hook(void)
+{
+#if defined(CONFIG_MCUBOOT) && defined(CONFIG_BOOT_IMAGE_EXECUTABLE_RAM_START)
+	DT_FOREACH_STATUS_OKAY(mmio_sram, SRAM_CLEAR)
+#elif defined(CONFIG_XIP)
+	SRAM_CLEAR(DT_CHOSEN(zephyr_sram))
+#endif
 }
 
 #if defined(CONFIG_CLOCK_CONTROL_GD32_PLL)
