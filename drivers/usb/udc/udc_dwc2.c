@@ -1328,6 +1328,32 @@ static int dwc2_unset_dedicated_fifo(const struct device *dev,
 	return 0;
 }
 
+/* DIEPINT.INEPNAKEFF cannot be cleared and stays set while the endpoint NAKs:
+ * not usable as an interrupt.
+ */
+#define UDC_DWC2_INEPNAKEFF_READ_ONLY DT_HAS_COMPAT_STATUS_OKAY(gd_gd32_usbfs)
+
+/* Instead of the INEPNAKEFF handler: wait for the NAK set by the caller, at most
+ * for the packet on the bus, and disable the endpoint. EPDISBLD follows, or
+ * XFERCOMPL if the transfer ended in the meantime.
+ */
+static void dwc2_in_ep_disable_poll(const struct device *dev, uint8_t ep_idx)
+{
+	struct usb_dwc2_reg *const base = dwc2_get_base(dev);
+	mem_addr_t diepctl_reg = (mem_addr_t)&base->in_ep[ep_idx].diepctl;
+	uint32_t diepctl;
+
+	(void)WAIT_FOR(sys_read32((mem_addr_t)&base->in_ep[ep_idx].diepint) &
+		       USB_DWC2_DIEPINT_INEPNAKEFF, 100, k_busy_wait(1));
+
+	diepctl = sys_read32(diepctl_reg);
+	if (diepctl & USB_DWC2_DEPCTL_EPENA) {
+		diepctl &= ~USB_DWC2_DEPCTL_EPENA;
+		diepctl |= USB_DWC2_DEPCTL_EPDIS;
+		sys_write32(diepctl, diepctl_reg);
+	}
+}
+
 /* Disabled IN endpoint means that device will send NAK (isochronous: ZLP) after
  * receiving IN token from host even if there is packet available in TxFIFO.
  * Disabled OUT endpoint means that device will NAK (isochronous: discard data)
@@ -1431,6 +1457,9 @@ static void udc_dwc2_ep_disable(const struct device *dev,
 		sys_write32(dxepctl, dxepctl_reg);
 
 		/* Endpoint gets disabled in INEPNAKEFF handler */
+		if (UDC_DWC2_INEPNAKEFF_READ_ONLY) {
+			dwc2_in_ep_disable_poll(dev, ep_idx);
+		}
 	}
 
 	if (wait) {
@@ -1947,6 +1976,10 @@ static int udc_dwc2_init_controller(const struct device *dev)
 		/* Get available SPRAM size and calculate max allocatable RX fifo size */
 		val = sys_read32((mem_addr_t)&base->gdfifocfg);
 		spram_size = usb_dwc2_get_gdfifocfg_gdfifocfg(val);
+		if (spram_size == 0U) {
+			/* A core without GDFIFOCFG (e.g. GD32 USBFS) reads 0 */
+			spram_size = priv->dfifodepth;
+		}
 		max_rxfifo = ((spram_size * MAX_RXFIFO_GDFIFO_PERCENTAGE) / 100);
 
 		/* TODO: For proper runtime FIFO sizing UDC driver would have to
@@ -2296,6 +2329,9 @@ static void dwc2_on_bus_reset(const struct device *dev)
 
 	diepmsk = USB_DWC2_DIEPINT_INEPNAKEFF | USB_DWC2_DIEPINT_EPDISBLD |
 		  USB_DWC2_DIEPINT_XFERCOMPL;
+	if (UDC_DWC2_INEPNAKEFF_READ_ONLY) {
+		diepmsk &= ~USB_DWC2_DIEPINT_INEPNAKEFF;
+	}
 	sys_write32(diepmsk, (mem_addr_t)&base->diepmsk);
 
 	/* Software has to handle RxFLvl interrupt only in Completer mode */

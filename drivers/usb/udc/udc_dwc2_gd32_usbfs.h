@@ -5,7 +5,16 @@
  *   - GSNPSID and GHWCFG1-4 are not implemented (read 0): the devicetree
  *     carries their values (ghwcfg1-4, see gd,gd32-usbfs.yaml);
  *   - the PHY is powered through GCCFG (offset 0x38, GGPIO in the DWC2 map):
- *     PWRON, and VBUSIG to ignore VBUS (no VBUS sensing pin).
+ *     PWRON, and VBUSIG to ignore VBUS (no VBUS sensing pin). The VBUS
+ *     comparators have to be on all the same: without them the core never
+ *     connects its pull-up (seen on a GD32F527);
+ *   - DIEPINTF.IEPNE (INEPNAKEFF) is read-only and stays set as long as the
+ *     endpoint NAKs: as an interrupt it never ends. The driver polls it when
+ *     it disables an endpoint (UDC_DWC2_INEPNAKEFF_READ_ONLY);
+ *   - GDFIFOCFG is not implemented either (reads 0): the driver takes the FIFO
+ *     memory size from ghwcfg3;
+ *   - the USB turnaround time is set as in the vendor library, 5 PHY clocks at
+ *     full speed.
  *
  * The 48 MHz clock (CK48M) comes from PLL48M (PLLQ or PLLSAIP) or the
  * IRC48M; the board's clock tree sets it up. The quirk only checks that it is
@@ -32,6 +41,10 @@
 #define GD32_USBFS_GCCFG_VBUSACEN BIT(18)
 #define GD32_USBFS_GCCFG_VBUSBCEN BIT(19)
 #define GD32_USBFS_GCCFG_VBUSIG   BIT(21)
+
+/* GUSBCS.UTT at full speed, as in the vendor library */
+#define GD32_USBFS_GUSBCS_UTT_MASK GENMASK(13, 10)
+#define GD32_USBFS_GUSBCS_UTT_FS   5U
 
 #if DT_NODE_HAS_PROP(DT_NODELABEL(hxtal), clock_frequency)
 #define GD32_USBFS_HXTAL_HZ DT_PROP(DT_NODELABEL(hxtal), clock_frequency)
@@ -101,9 +114,13 @@ static inline int gd32_usbfs_enable_phy(const struct device *dev)
 {
 	struct usb_dwc2_reg *const base = dwc2_get_base(dev);
 	mem_addr_t gccfg_reg = (mem_addr_t)&base->ggpio;
+	mem_addr_t gusbcs_reg = (mem_addr_t)&base->gusbcfg;
+	uint32_t gusbcs = sys_read32(gusbcs_reg) & ~GD32_USBFS_GUSBCS_UTT_MASK;
 
-	sys_clear_bits(gccfg_reg, GD32_USBFS_GCCFG_VBUSACEN | GD32_USBFS_GCCFG_VBUSBCEN);
-	sys_set_bits(gccfg_reg, GD32_USBFS_GCCFG_PWRON | GD32_USBFS_GCCFG_VBUSIG);
+	sys_write32(gusbcs | FIELD_PREP(GD32_USBFS_GUSBCS_UTT_MASK, GD32_USBFS_GUSBCS_UTT_FS),
+		    gusbcs_reg);
+	sys_set_bits(gccfg_reg, GD32_USBFS_GCCFG_PWRON | GD32_USBFS_GCCFG_VBUSIG |
+				GD32_USBFS_GCCFG_VBUSACEN | GD32_USBFS_GCCFG_VBUSBCEN);
 	/* the vendor library waits 20 ms for the transceiver */
 	k_msleep(20);
 
@@ -115,7 +132,8 @@ static inline int gd32_usbfs_disable_phy(const struct device *dev)
 	struct usb_dwc2_reg *const base = dwc2_get_base(dev);
 	mem_addr_t gccfg_reg = (mem_addr_t)&base->ggpio;
 
-	sys_clear_bits(gccfg_reg, GD32_USBFS_GCCFG_PWRON | GD32_USBFS_GCCFG_VBUSIG);
+	sys_clear_bits(gccfg_reg, GD32_USBFS_GCCFG_PWRON | GD32_USBFS_GCCFG_VBUSIG |
+				  GD32_USBFS_GCCFG_VBUSACEN | GD32_USBFS_GCCFG_VBUSBCEN);
 
 	return 0;
 }
